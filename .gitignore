@@ -1,0 +1,33 @@
+# Environment variables
+.env
+**/.env
+
+# Node
+node_modules/
+
+# Python
+__pycache__/
+*.pyc
+venv/
+env/
+.venv/
+
+# Databases
+*.sqlite
+*.sqlite3
+*.db
+
+# Certificates
+*.pem
+*.key
+
+# Logs
+*.log
+
+# IDE
+.vscode/
+.idea/
+
+# Temporary files
+temp_*
+*.tmp
