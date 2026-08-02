@@ -49,21 +49,21 @@ Open three separate terminal windows:
 
 **Terminal 1: The AI Service (Port 8000)**
 \`\`\`bash
-cd ai-service
-pip install -r requirements.txt
-uvicorn main:app --reload
+     1)cd ai-service    
+    2)pip install -r requirements.txt
+    3)uvicorn main:app --reload
 \`\`\`
 
 **Terminal 2: The Node Backend (Port 5000)**
 \`\`\`bash
-cd backend
-npm install
-npm start
+   1)cd backend
+   2)npm install
+   3)npm start
 \`\`\`
 
 **Terminal 3: The React Frontend (Port 5173)**
 \`\`\`bash
-cd frontend
-npm install
-npm run dev
+   1)cd frontend
+   2)npm install
+   3)npm run dev
 \`\`\`
