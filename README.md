@@ -43,16 +43,22 @@ You will need to set up two `.env` files based on the provided `.env.example` te
 Open three separate terminal windows:
 
 **Terminal 1: The AI Service (Port 8000)**
+'''
 cd ai-service
 pip install -r requirements.txt
 uvicorn main:app --reload
+'''
 
 **Terminal 2: The Node Backend (Port 5000)**
+'''
 cd backend
 npm install
 npm start
+'''
 
 **Terminal 3: The React Frontend (Port 5173)**
+'''
 cd frontend
 npm install
 npm run dev
+'''
