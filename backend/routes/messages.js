@@ -3,7 +3,6 @@ const router = express.Router();
 const db = require('../db');
 const auth = require('../middleware/auth');
 
-// POST: Send a new message in a ticket
 router.post('/:ticketId', auth, async (req, res) => {
   const { message_body } = req.body;
   const { ticketId } = req.params;

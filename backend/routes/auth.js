@@ -1,82 +1,62 @@
 const express = require('express');
-const router = express.Router();
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const db = require('../db');
+const db = require('../db'); 
+const router = express.Router();
 
-// POST: Register a new user
-router.post('/register', async (req, res) => {
+// SIGNUP ENDPOINT
+router.post('/signup', async (req, res) => {
   const { full_name, email, password, role } = req.body;
 
-  if (!full_name || !email || !password) {
-    return res.status(400).json({ error: 'Please provide full name, email, and password.' });
+  if (!email || !password) {
+    return res.status(400).json({ message: 'Email and password are required' });
   }
 
+  const userRole = role === 'user' ? 'customer' : (role || 'customer');
+  const fullName = full_name || 'New User';
+
   try {
-    // Check if the email is already in the database
-    const [existingUser] = await db.query('SELECT id FROM users WHERE email = ?', [email]);
-    if (existingUser.length > 0) {
-      return res.status(400).json({ error: 'Email is already registered.' });
-    }
-
-    // Hash the password for security
-    const salt = await bcrypt.genSalt(10);
-    const password_hash = await bcrypt.hash(password, salt);
-
-    // Default to 'customer' if no valid role is provided
-    const userRole = ['customer', 'agent', 'admin'].includes(role) ? role : 'customer';
-
-    // Insert into the database
-    await db.query(
-      'INSERT INTO users (full_name, email, password_hash, role) VALUES (?, ?, ?, ?)',
-      [full_name, email, password_hash, userRole]
+    const hashedPassword = await bcrypt.hash(password, 10);
+    const [results] = await db.query(
+      `INSERT INTO users (full_name, email, password_hash, role) VALUES (?, ?, ?, ?)`,
+      [fullName, email, hashedPassword, userRole]
     );
-
-    res.status(201).json({ message: 'User registered successfully!' });
-  } catch (error) {
-    console.error('Registration Error:', error);
-    res.status(500).json({ error: 'Internal server error.' });
+    
+    res.status(201).json({ message: 'User created successfully' });
+  } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') {
+      return res.status(400).json({ message: 'Email already exists' });
+    }
+    console.error("Signup Server Error:", err);
+    res.status(500).json({ message: 'Server error' });
   }
 });
 
-// POST: Login a user
+// LOGIN ENDPOINT
 router.post('/login', async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password, role } = req.body;
+  const queryRole = role === 'user' ? 'customer' : (role || 'customer');
 
   try {
-    // Find the user
-    const [users] = await db.query('SELECT * FROM users WHERE email = ?', [email]);
-    if (users.length === 0) {
-      return res.status(400).json({ error: 'Invalid credentials.' });
-    }
+    const [results] = await db.query(`SELECT * FROM users WHERE email = ? AND role = ?`, [email, queryRole]);
+    
+    if (results.length === 0) return res.status(401).json({ message: 'Invalid credentials or role' });
 
-    const user = users[0];
-
-    // Check if the password matches the hash
+    const user = results[0]; 
     const isMatch = await bcrypt.compare(password, user.password_hash);
-    if (!isMatch) {
-      return res.status(400).json({ error: 'Invalid credentials.' });
-    }
+    
+    if (!isMatch) return res.status(401).json({ message: 'Invalid credentials' });
 
-    // Generate a JWT token
-    const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: '24h' }
-    );
-
+    const token = jwt.sign({ id: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '2h' });
+    
     res.json({
       message: 'Login successful',
       token,
-      user: {
-        id: user.id,
-        full_name: user.full_name,
-        role: user.role
-      }
+      user: { id: user.id, email: user.email, role: user.role }
     });
-  } catch (error) {
-    console.error('Login Error:', error);
-    res.status(500).json({ error: 'Internal server error.' });
+  } catch (err) {
+    console.error("Login DB Error:", err);
+    return res.status(500).json({ message: 'Database error' });
   }
 });
 

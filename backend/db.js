@@ -1,23 +1,26 @@
 const mysql = require("mysql2");
 require("dotenv").config();
 
-const connection = mysql.createConnection({
+
+const db = mysql.createPool({
     host: process.env.DB_HOST,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
     database: process.env.DB_NAME,
     port: process.env.DB_PORT,
-
     ssl: {
         rejectUnauthorized: false
     }
-});
+}).promise(); 
 
-connection.connect((err) => {
-    if (err) {
-        console.log(" Error connecting to database:", err.message);
-        return;
-    }
+// Test the connection
+db.getConnection()
+    .then((connection) => {
+        console.log("Database connected successfully with Promises!");
+        connection.release(); 
+    })
+    .catch((err) => {
+        console.log("Error connecting to database:", err.message);
+    });
 
-    console.log("Database connected successfully");
-});
+module.exports = db;

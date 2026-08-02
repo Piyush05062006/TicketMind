@@ -6,7 +6,7 @@ const app = express();
 
 // Middleware
 app.use(cors()); //helps prevent running backend domain without frontend domain
-app.use(express.json()); // Allows Express to parse JSON request bodies
+app.use(express.json()); 
 
 // Mount Routes
 const authRoutes = require('./routes/auth');
