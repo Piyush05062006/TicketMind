@@ -263,26 +263,8 @@ db/schema.sql   MySQL schema
 scripts/        setup-env.js (creates the .env files), e2e.mjs (end-to-end check of the running stack)
 ```
 
-## Deploying
 
-- **Frontend:** Vercel or Netlify (`VITE_API_URL`, `VITE_AI_URL` build vars) or any static host (add a Content-Security-Policy there)
-- **Backend + AI service:** Render, Railway or Fly.io (`npm run migrate && npm start`, and `uvicorn main:app --host 0.0.0.0`). Set the same `JWT_SECRET` and `INTERNAL_API_KEY` on both
-- **MySQL:** any managed MySQL 8 (set `DB_SSL=true` or `DB_SSL_CA` if it requires SSL). **Redis:** Upstash or Redis Cloud
-- Set `CORS_ORIGINS` to your real frontend URL on both services
 
-## Current limitations
 
-- Emails are not verified, and anyone who knows a company code can sign up as its customer.
-- Company registration is open. Add approval or verification before a public launch (the Groq quota is shared).
-- Knowledge base accepts text PDFs only (no scanned images), up to 10 MB.
-- Uploaded document indexes live on the AI service's disk, so hosting needs persistent storage.
-- Ticket categories and the chat greeting assume an online shop.
 
-## Roadmap
 
-- Email verification, and an optional approved-customer list per company
-- Single sign-on from a company's own website
-- Stream answers token by token (SSE)
-- Hybrid retrieval (BM25 + vectors) and a re-ranker
-- httpOnly cookie sessions behind a single domain
-- Agent "suggested reply" drafted by the LLM from the thread + knowledge base
