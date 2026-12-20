@@ -2,7 +2,7 @@ const fs = require('fs');
 const mysql = require('mysql2');
 require('dotenv').config();
 
-// Off by default (local and Docker MySQL). For a hosted database set DB_SSL=true,
+// Off by default (local MySQL). For a hosted database set DB_SSL=true,
 // or DB_SSL_CA=/path/ca.pem if the provider gives you its own certificate.
 function sslConfig() {
   if (process.env.DB_SSL_CA) return { ca: fs.readFileSync(process.env.DB_SSL_CA), rejectUnauthorized: true };

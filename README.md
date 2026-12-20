@@ -10,7 +10,6 @@ When the AI is not confident, it **escalates to a human agent**: it creates a tr
 | **Frontend** | React 18, Vite, Socket.IO client |
 | **Backend API** | Node.js, Express 5, MySQL, Redis, Socket.IO, zod, pino |
 | **AI service** | Python, FastAPI, LangGraph, LangChain, FAISS, sentence-transformers, Groq LLM |
-| **Infra** | Docker Compose, Nginx (CSP) |
 
 ---
 
@@ -122,78 +121,83 @@ Key design decisions:
 | Malicious uploads | Admin-only, `%PDF-` magic-byte check, 10 MB cap, random temp path (no path traversal), name sanitised |
 | Injection / bad input | zod (Node) and Pydantic (Python) validation on every endpoint, parameterised SQL only |
 | Information leakage | Central error handler (no stack traces or SQL errors), request IDs, auth headers redacted from logs |
-| XSS / clickjacking | React escaping, Nginx CSP (`script-src 'self'`), `X-Frame-Options: DENY`, helmet on the API |
+| XSS / clickjacking | React escaping, helmet on the API |
 | CORS abuse | Explicit origin allow-list on both services (no `*`) |
 | Weak secrets | Servers refuse to start with secrets under 32 chars |
 | Supply chain / leaked keys | Pinned dependencies and lockfiles; `.env` files are git-ignored |
 | DoS via large payloads | 100 KB JSON limit, question length limits, per-user AI rate limit (20/min) |
 
-Known trade-off: the JWT is kept in `localStorage` (simple to share between two API origins). The CSP and
-React's escaping limit XSS. A production deployment behind one domain could switch to httpOnly cookies + CSRF tokens.
+Known trade-off: the JWT is kept in `localStorage` (simple to share between two API origins). React's escaping limits XSS. A production deployment behind one domain could switch to httpOnly cookies + CSRF tokens.
 
 ---
 
 ## Run it
 
+Install these first:
+
+- [Node.js](https://nodejs.org) 22 or newer
+- [Python](https://www.python.org/downloads/) 3.12 or newer
+- [MySQL](https://dev.mysql.com/downloads/) 8 (remember the root password, and make sure it is running)
+- A free [Groq API key](https://console.groq.com/keys)
+
+Redis is optional (see below).
+
+On Windows, start MySQL from PowerShell opened as administrator: `Start-Service MySQL80`.
+
+### First-time setup
+
 ```bash
 git clone https://github.com/Piyush05062006/TicketMind.git
 cd TicketMind
+node scripts/setup-env.js          # creates the three .env files
 ```
 
-You need a free Groq API key: https://console.groq.com/keys
-
-### Option A: Docker (recommended, nothing else to install except Node for step 1)
-
-Start Docker Desktop, then:
+Open `backend/.env` and set `DB_PASSWORD` to your MySQL password.
+Open `ai-service/.env` and set `GROQ_API_KEY` to your key. Then:
 
 ```bash
-node scripts/setup-env.js      # 1. creates .env with random secrets
-# 2. open .env and paste your key after GROQ_API_KEY=
-docker compose up --build      # 3. first build takes several minutes
+cd backend
+npm install
+npm run migrate                    # creates the database and tables
+
+cd ../ai-service
+pip install -r requirements.txt    # large download the first time
+
+cd ../frontend
+npm install
 ```
 
-Open http://localhost:5173 (API :5000, AI service docs http://localhost:8000/docs).
+### Start the app
+
+Use three terminals, each opened in the project folder, and keep all three running.
+
+```bash
+cd backend
+npm run dev
+```
+
+```bash
+cd ai-service
+python -m uvicorn main:app --port 8000
+```
+
+```bash
+cd frontend
+npm run dev
+```
+
+Open http://localhost:5173.
 
 1. Choose **Register your company** and pick a company code.
 2. Sign in and upload a PDF under **Knowledge base** (`amazon_merged_sample.pdf` is a sample).
 3. Open the signup link from the **Team** tab in a private window and ask a question as a customer.
 
-Stop with `docker compose down` (data is kept). `docker compose down -v` also deletes the data.
+Press `Ctrl+C` in each terminal to stop.
 
-### Option B: without Docker
+### Redis (optional)
 
-Install Node 22+, Python 3.12+ and MySQL 8. Redis is optional. Create the database once:
-
-```bash
-mysql -u root -p -e "CREATE DATABASE ticketmind"
-```
-
-Then use three terminals, each starting in the project folder.
-
-```bash
-# Terminal 1: backend
-cd backend
-cp .env.example .env     # set DB_PASSWORD, JWT_SECRET, INTERNAL_API_KEY
-npm install
-npm run migrate          # creates / upgrades tables (safe to re-run)
-npm run dev
-
-# Terminal 2: AI service
-cd ai-service
-cp .env.example .env     # set GROQ_API_KEY and the SAME JWT_SECRET; add INTERNAL_API_KEY=<same as backend>
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
-
-# Terminal 3: frontend
-cd frontend
-cp .env.example .env
-npm install
-npm run dev
-```
-
-Generate a secret with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`.
-In PowerShell, `cp` works as written. Without Redis, remove `REDIS_URL` from both `.env` files; rate limiting,
-logout revocation and caching are then off.
+Without Redis the app works, but caching, login rate limiting and server-side logout are off.
+If you have a Redis server, uncomment `REDIS_URL` in `backend/.env` and `ai-service/.env`.
 
 ## Upgrading single-company data
 
@@ -206,9 +210,9 @@ AI service so the company keeps its uploaded documents. Back up the database fir
 | Suite | Command | What it covers |
 |---|---|---|
 | Backend (Jest + Supertest) | `cd backend && npm test` | 23 tests: company isolation, auth, role escalation, IDOR, rate limiting, token revocation, internal key, CORS, error leakage |
-| AI service (pytest) | `cd ai-service && pytest` | 25 tests: company isolation, security incidents, JWT checks, escalation paths, identity from token, prompt fencing, LLM failure, uploads, KB delete |
+| AI service (pytest) | `cd ai-service && pip install -r requirements-dev.txt && pytest` | 25 tests: company isolation, security incidents, JWT checks, escalation paths, identity from token, prompt fencing, LLM failure, uploads, KB delete |
 | RAG evaluation | `cd ai-service && py eval/run_eval.py` | Escalation precision/recall + answer correctness against the real LLM |
-| End-to-end | `node scripts/e2e.mjs` (stack running) | Full flow across MySQL, Redis, Socket.IO, FastAPI and Groq |
+| End-to-end | `node scripts/e2e.mjs` (app running) | Full flow across MySQL, Redis, Socket.IO, FastAPI and Groq |
 
 ---
 
@@ -256,13 +260,13 @@ backend/        Express API: routes/, middleware/ (auth, rate limit, validation,
 ai-service/     FastAPI + LangGraph agent (main.py), tests/, eval/ (dataset + runner + report)
 frontend/       React app: components/ (chat, ticket thread, queue, analytics, knowledge base)
 db/schema.sql   MySQL schema
-scripts/        setup-env.js (creates .env), e2e.mjs (end-to-end check of the running stack)
+scripts/        setup-env.js (creates the .env files), e2e.mjs (end-to-end check of the running stack)
 ```
 
 ## Deploying
 
-- **Frontend:** Vercel or Netlify (`VITE_API_URL`, `VITE_AI_URL` build vars) or the provided Nginx image
-- **Backend + AI service:** Render, Railway or Fly.io from the Dockerfiles. Set the same `JWT_SECRET` and `INTERNAL_API_KEY` on both
+- **Frontend:** Vercel or Netlify (`VITE_API_URL`, `VITE_AI_URL` build vars) or any static host (add a Content-Security-Policy there)
+- **Backend + AI service:** Render, Railway or Fly.io (`npm run migrate && npm start`, and `uvicorn main:app --host 0.0.0.0`). Set the same `JWT_SECRET` and `INTERNAL_API_KEY` on both
 - **MySQL:** any managed MySQL 8 (set `DB_SSL=true` or `DB_SSL_CA` if it requires SSL). **Redis:** Upstash or Redis Cloud
 - Set `CORS_ORIGINS` to your real frontend URL on both services
 

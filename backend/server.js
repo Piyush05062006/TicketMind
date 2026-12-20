@@ -18,7 +18,7 @@ realtime.init(server, allowedOrigins);
 const PORT = process.env.PORT || 5000;
 server.listen(PORT, () => logger.info(`Server is running on port ${PORT}`));
 
-// Graceful shutdown (Docker / Render send SIGTERM on deploy)
+// Graceful shutdown (hosting platforms send SIGTERM on deploy)
 const shutdown = (signal) => {
   logger.info(`${signal} received, shutting down`);
   server.close(() => process.exit(0));

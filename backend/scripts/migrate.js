@@ -1,13 +1,16 @@
 /**
  * Idempotent migration: safe to run on a fresh or an existing database, any number of times.
+ *   0. creates the database if it does not exist
  *   1. creates missing tables from db/schema.sql
  *   2. adds columns / widens enums introduced after the first version
  *   3. moves single-company data into one company (MIGRATION_COMPANY_NAME / _SLUG)
  * Usage: npm run migrate
  */
+require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
-const db = require('../db');
+const mysql = require('mysql2/promise');
+let db;
 
 const columnInfo = async (table, column) => {
   const [rows] = await db.query(
@@ -36,7 +39,22 @@ const addColumn = (table, column, ddl) =>
   });
 
 (async () => {
-  const schemaPath = process.env.SCHEMA_PATH || path.join(__dirname, '..', '..', 'db', 'schema.sql');
+  // A hosted database already exists and may not allow this, so a refusal is not fatal
+  try {
+    const server = await mysql.createConnection({
+      host: process.env.DB_HOST,
+      port: process.env.DB_PORT,
+      user: process.env.DB_USER,
+      password: process.env.DB_PASSWORD,
+    });
+    await server.query('CREATE DATABASE IF NOT EXISTS ??', [process.env.DB_NAME]);
+    await server.end();
+  } catch (err) {
+    console.warn(`Could not create the database: ${err.message}`);
+  }
+  db = require('../db');
+
+  const schemaPath = path.join(__dirname, '..', '..', 'db', 'schema.sql');
   const schema = fs.readFileSync(schemaPath, 'utf8');
   const statements = schema
     .split(';')

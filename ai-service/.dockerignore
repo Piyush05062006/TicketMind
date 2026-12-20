@@ -1,7 +1,0 @@
-.env
-*.bak
-__pycache__
-*.pyc
-vector_store
-tests
-.pytest_cache

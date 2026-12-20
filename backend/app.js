@@ -9,7 +9,7 @@ const logger = require('./logger');
 const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:5173').split(',').map((o) => o.trim());
 
 const app = express();
-app.set('trust proxy', 1); // correct client IPs for rate limiting behind a proxy (Render/Railway/Nginx)
+app.set('trust proxy', 1); // correct client IPs for rate limiting behind a proxy (Render/Railway)
 app.disable('x-powered-by');
 
 app.use(helmet());
