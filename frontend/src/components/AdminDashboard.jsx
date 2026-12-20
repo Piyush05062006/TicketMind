@@ -1,134 +1,147 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { apiFetch, BACKEND_URL } from '../api';
+import { getSocket, subscribe } from '../socket';
+import { formatDate, PriorityBadge, StatusBadge } from '../format';
+import TicketThread from './TicketThread';
+import Analytics from './Analytics';
+import KnowledgeBase from './KnowledgeBase';
+import Team from './Team';
 
-const BACKEND_URL = 'http://localhost:5000';
+const FILTERS = [
+  ['active', 'Active'],
+  ['open', 'Unassigned'],
+  ['in_progress', 'In progress'],
+  ['resolved', 'Resolved'],
+  ['all', 'All'],
+];
 
-export default function AdminDashboard({ token }) {
+function Queue() {
   const [tickets, setTickets] = useState([]);
+  const [filter, setFilter] = useState('active');
   const [loading, setLoading] = useState(true);
-  
-  // FIX 1: Moved the replies state INSIDE the component
-  const [replies, setReplies] = useState({});
+  const [error, setError] = useState('');
+  const [openTicket, setOpenTicket] = useState(null);
+  const [live, setLive] = useState(() => Boolean(getSocket()?.connected));
 
-  useEffect(() => {
-    fetchTickets();
-  }, []);
-
-  const fetchTickets = async () => {
-    setLoading(true);
+  const fetchTickets = useCallback(async () => {
     try {
-      const res = await fetch(`${BACKEND_URL}/api/tickets`, {
-        headers: { Authorization: `Bearer ${token}` }
-      });
-      const data = await res.json();
-      
-      setTickets(Array.isArray(data) ? data : []);
+      setTickets(await apiFetch(`${BACKEND_URL}/api/tickets?status=${filter}&limit=100`));
+      setError('');
     } catch (err) {
-      console.error('Failed to load tickets', err);
+      setError(err.message);
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter]);
 
-  const handleResolve = async (ticketId) => {
-    const replyText = replies[ticketId] || '';
+  useEffect(() => {
+    setLoading(true);
+    fetchTickets();
+  }, [fetchTickets]);
 
-    try {
-      const res = await fetch(`${BACKEND_URL}/api/tickets/${ticketId}`, {
-        method: 'PATCH',
-        headers: { 
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}` 
-        },
-        body: JSON.stringify({ admin_reply: replyText }) 
-      });
+  // Live queue: new escalations and status changes arrive over Socket.IO
+  useEffect(
+    () =>
+      subscribe({
+        connect: () => setLive(true),
+        disconnect: () => setLive(false),
+        'ticket:created': fetchTickets,
+        'ticket:updated': fetchTickets,
+      }),
+    [fetchTickets]
+  );
 
-      if (res.ok) {
-        setTickets((prev) => prev.filter((t) => t.id !== ticketId));
-        
-        setReplies((prev) => {
-          const newReplies = { ...prev };
-          delete newReplies[ticketId];
-          return newReplies;
-        });
-      } else {
-        alert('Could not resolve ticket');
-      }
-    } catch (err) {
-      console.error('Error resolving ticket', err);
-    }
-  };
+  if (openTicket) {
+    return (
+      <TicketThread ticketId={openTicket} role="admin" onClose={() => setOpenTicket(null)} onChanged={fetchTickets} />
+    );
+  }
 
   return (
-    <div className="admin-layout">
-      <div className="admin-header-bar">
-        <div>
-          <h2>Support Administration Queue</h2>
-          <p className="subtitle">Review and resolve AI-escalated user questions</p>
+    <>
+      <div className="toolbar">
+        <div className="segmented" role="tablist" aria-label="Filter tickets">
+          {FILTERS.map(([value, label]) => (
+            <button
+              key={value}
+              role="tab"
+              aria-selected={filter === value}
+              className={filter === value ? 'active' : ''}
+              onClick={() => setFilter(value)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-        <button onClick={fetchTickets} className="btn-secondary">🔄 Refresh Queue</button>
+        <span className={`live-dot ${live ? 'on' : ''}`}>{live ? 'Live' : 'Connecting…'}</span>
       </div>
 
-      <div className="metrics-row">
-        <div className="metric-card">
-          <h4>Pending Tickets</h4>
-          <span className="metric-number">{tickets.length}</span>
-        </div>
-        <div className="metric-card">
-          <h4>System Status</h4>
-          <span className="metric-status">Operational</span>
-        </div>
-      </div>
-
+      {error && <div className="error-banner">{error}</div>}
       {loading ? (
-        <p>Fetching escalated tickets...</p>
+        <p className="muted">Loading tickets…</p>
       ) : tickets.length === 0 ? (
-        <div className="empty-card">
-           🎉 All support tickets are clear! No pending issues require intervention.
-        </div>
+        <div className="empty-card">No tickets in this view.</div>
       ) : (
         <div className="table-card">
           <table className="ticket-table">
             <thead>
               <tr>
                 <th>ID</th>
-                <th>Session ID</th>
-                <th>Escalated Question</th>
+                <th>Priority</th>
+                <th>Question / AI summary</th>
+                <th>Customer</th>
                 <th>Status</th>
-                <th>Action</th>
+                <th>Agent</th>
+                <th>Created</th>
               </tr>
             </thead>
             <tbody>
               {tickets.map((t) => (
-                <tr key={t.id}>
+                <tr key={t.id} className="clickable" onClick={() => setOpenTicket(t.id)}>
                   <td><strong>#{t.id}</strong></td>
-                  <td><code>{t.customer_id}</code></td>
-                  <td>{t.subject}</td>
-                  <td><span className="badge-pending">{t.status}</span></td>
+                  <td><PriorityBadge priority={t.priority} /></td>
                   <td>
-                    {/* FIX 2: Added the textarea so you can actually type a response */}
-                    <textarea 
-                      placeholder="Type your response here..."
-                      value={replies[t.id] || ''}
-                      onChange={(e) => setReplies({ ...replies, [t.id]: e.target.value })}
-                      style={{ 
-                        width: '100%', 
-                        minHeight: '60px', 
-                        marginBottom: '10px', 
-                        padding: '8px',
-                        borderRadius: '4px',
-                        border: '1px solid #ccc'
-                      }}
-                    />
-                    <button onClick={() => handleResolve(t.id)} className="btn-resolve" style={{ width: '100%' }}>
-                      Resolve & Send Reply
-                    </button>
+                    <div className="cell-subject">{t.subject}</div>
+                    {t.ai_summary && <div className="cell-summary">{t.ai_summary}</div>}
+                    {t.category && <span className="badge category">{t.category}</span>}
                   </td>
+                  <td>{t.customer_name}</td>
+                  <td><StatusBadge status={t.status} /></td>
+                  <td>{t.assigned_admin_name || <span className="muted">Unassigned</span>}</td>
+                  <td className="small">{formatDate(t.created_at)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+    </>
+  );
+}
+
+const TABS = { queue: 'Ticket queue', analytics: 'Analytics', kb: 'Knowledge base', team: 'Team' };
+
+export default function AdminDashboard({ user }) {
+  const [tab, setTab] = useState('queue');
+  return (
+    <div className="admin-layout">
+      <div className="admin-header-bar">
+        <div>
+          <h2>Support administration</h2>
+          <p className="subtitle">AI-escalated tickets, performance and the knowledge the AI answers from</p>
+        </div>
+      </div>
+      <nav className="tabs" aria-label="Admin sections">
+        {Object.entries(TABS).map(([key, label]) => (
+          <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>
+            {label}
+          </button>
+        ))}
+      </nav>
+      {tab === 'queue' && <Queue />}
+      {tab === 'analytics' && <Analytics />}
+      {tab === 'kb' && <KnowledgeBase />}
+      {tab === 'team' && <Team user={user} />}
     </div>
   );
 }

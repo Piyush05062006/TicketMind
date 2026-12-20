@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
+import { apiFetch, BACKEND_URL } from '../api';
+import { initialCompany, rememberCompany } from '../company';
 
-const BACKEND_URL = 'http://localhost:5000';
-
-export default function LoginPage({ onLoginSuccess, navigateToSignup }) {
-  const [role, setRole] = useState('user'); // 'user' or 'admin'
+export default function LoginPage({ onLoginSuccess, navigateToSignup, navigateToRegister }) {
+  const [company, setCompany] = useState(initialCompany);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -13,15 +13,13 @@ export default function LoginPage({ onLoginSuccess, navigateToSignup }) {
     setError('');
 
     try {
-      const res = await fetch(`${BACKEND_URL}/api/auth/login`, {
+      // Role comes from the server, never from the client
+      const data = await apiFetch(`${BACKEND_URL}/api/auth/login`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password, role })
+        auth: false,
+        body: { company, email, password },
       });
-      const data = await res.json();
-
-      if (!res.ok) throw new Error(data.message || 'Login failed. Please check your credentials.');
-
+      rememberCompany(company);
       onLoginSuccess(data.user, data.token);
     } catch (err) {
       setError(err.message);
@@ -32,32 +30,27 @@ export default function LoginPage({ onLoginSuccess, navigateToSignup }) {
     <div className="auth-container">
       <div className="auth-card">
         <h2>TicketMind Login</h2>
-        <p className="subtitle">Select your account type to log in</p>
-
-        {/* Role Switcher Tabs */}
-        <div className="role-tabs">
-          <button
-            className={`tab-btn ${role === 'user' ? 'active' : ''}`}
-            onClick={() => setRole('user')}
-          >
-            User Login
-          </button>
-          <button
-            className={`tab-btn ${role === 'admin' ? 'active' : ''}`}
-            onClick={() => setRole('admin')}
-          >
-            Admin Login
-          </button>
-        </div>
+        <p className="subtitle">Customers and support admins sign in here</p>
 
         {error && <div className="error-banner">{error}</div>}
 
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label>{role === 'admin' ? 'Admin Email' : 'User Email'}</label>
+            <label>Company code</label>
+            <input
+              type="text"
+              placeholder="acme"
+              value={company}
+              onChange={(e) => setCompany(e.target.value)}
+              required
+            />
+          </div>
+
+          <div className="form-group">
+            <label>Email</label>
             <input
               type="email"
-              placeholder={role === 'admin' ? 'admin@ticketmind.com' : 'user@example.com'}
+              placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -76,7 +69,7 @@ export default function LoginPage({ onLoginSuccess, navigateToSignup }) {
           </div>
 
           <button type="submit" className="btn-primary">
-            Sign In as {role === 'admin' ? 'Support Admin' : 'User'}
+            Sign In
           </button>
         </form>
 
@@ -85,6 +78,12 @@ export default function LoginPage({ onLoginSuccess, navigateToSignup }) {
           <button className="btn-link" onClick={navigateToSignup}>
             Create an Account
           </button>
+          <div>
+            A business?{' '}
+            <button type="button" className="btn-link" onClick={navigateToRegister}>
+              Register your company
+            </button>
+          </div>
         </div>
       </div>
     </div>

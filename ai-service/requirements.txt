@@ -1,10 +1,16 @@
-fastapi
-uvicorn
-python-multipart
-langchain-community
-langchain-text-splitters
-langchain-groq
-langgraph
-faiss-cpu
-sentence-transformers
-pypdf
+# Pinned to the versions the test suite and evaluation were run against (Dependabot keeps them fresh)
+fastapi==0.140.0
+uvicorn[standard]==0.46.0
+python-multipart==0.0.27
+python-dotenv==1.2.2
+httpx==0.28.1
+PyJWT==2.15.1
+redis==8.2.1
+pypdf==6.13.0
+faiss-cpu==1.14.3
+sentence-transformers==5.6.1
+langchain-core==1.7.0
+langchain-community==0.4.1
+langchain-text-splitters==1.1.2
+langchain-groq==1.1.2
+langgraph==1.1.10

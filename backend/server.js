@@ -1,30 +1,28 @@
-const express = require('express');
-const cors = require('cors');
 require('dotenv').config();
+const http = require('http');
+const logger = require('./logger');
 
-const app = express();
+for (const [name, min] of [['JWT_SECRET', 32], ['INTERNAL_API_KEY', 32]]) {
+  if (!process.env[name] || process.env[name].length < min) {
+    logger.fatal(`${name} must be set and at least ${min} characters long. Refusing to start.`);
+    process.exit(1);
+  }
+}
 
-// Middleware
-app.use(cors()); //helps prevent running backend domain without frontend domain
-app.use(express.json()); 
+const { app, allowedOrigins } = require('./app');
+const realtime = require('./realtime');
 
-// Mount Routes
-const authRoutes = require('./routes/auth');
-const ticketRoutes = require('./routes/tickets');
-const messageRoutes = require('./routes/messages');
+const server = http.createServer(app);
+realtime.init(server, allowedOrigins);
 
-app.use('/api/auth', authRoutes);
-app.use('/api/tickets', ticketRoutes);
-app.use('/api/messages', messageRoutes);
-
-
-// A simple health-check endpoint
-app.get('/', (req, res) => {
-  res.json({ message: 'Welcome to the TicketMind API!' });
-});
-
-// Start the server
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(` Server is running on port ${PORT}`);
-});
+server.listen(PORT, () => logger.info(`Server is running on port ${PORT}`));
+
+// Graceful shutdown (Docker / Render send SIGTERM on deploy)
+const shutdown = (signal) => {
+  logger.info(`${signal} received, shutting down`);
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(1), 10000).unref();
+};
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

@@ -1,29 +1,45 @@
-import React, { useState } from 'react';
-
-const BACKEND_URL = 'http://localhost:5000';
+import React, { useEffect, useState } from 'react';
+import { apiFetch, BACKEND_URL } from '../api';
+import { initialCompany, rememberCompany } from '../company';
 
 export default function SignupPage({ navigateToLogin }) {
   const [fullName, setFullName] = useState(''); 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState('user');
   const [message, setMessage] = useState({ type: '', text: '' });
+  const [company, setCompany] = useState(initialCompany);
+  const [companyName, setCompanyName] = useState('');
+
+  // Show which company the customer is joining, so a mistyped code is noticed before signing up
+  useEffect(() => {
+    setCompanyName('');
+    const code = company.trim();
+    if (code.length < 3) return undefined;
+    let current = true;
+    const timer = setTimeout(() => {
+      apiFetch(`${BACKEND_URL}/api/auth/company/${encodeURIComponent(code)}`, { auth: false })
+        .then((c) => current && setCompanyName(c.name))
+        .catch(() => {});
+    }, 400);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [company]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setMessage({ type: '', text: '' });
 
     try {
-      const res = await fetch(`${BACKEND_URL}/api/auth/signup`, {
+      // Public signup always creates a customer of the chosen company
+      await apiFetch(`${BACKEND_URL}/api/auth/signup`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        
-        body: JSON.stringify({ full_name: fullName, email, password, role }) 
+        auth: false,
+        body: { company, full_name: fullName, email, password },
       });
-      const data = await res.json();
 
-      if (!res.ok) throw new Error(data.message || 'Registration failed');
-
+      rememberCompany(company);
       setMessage({ type: 'success', text: 'Account created successfully! Redirecting to login...' });
       
       setTimeout(() => {
@@ -36,26 +52,33 @@ export default function SignupPage({ navigateToLogin }) {
   };
 
   const handleManualRedirect = () => {
-    console.log("Redirect button clicked!");
-    if (navigateToLogin) {
-      navigateToLogin();
-    } else {
-      console.error("navigateToLogin prop is missing! Check App.jsx");
-    }
+    if (navigateToLogin) navigateToLogin();
   };
 
   return (
     <div className="auth-container">
       <div className="auth-card">
         <h2>Join TicketMind</h2>
-        <p className="subtitle">Create a new account to get started</p>
+        <p className="subtitle">
+          {companyName ? `Create your ${companyName} support account` : 'Create a new account to get started'}
+        </p>
 
         {message.text && (
           <div className={`status-banner ${message.type}`}>{message.text}</div>
         )}
 
         <form onSubmit={handleSubmit}>
-          {/* Added Full Name Field */}
+          <div className="form-group">
+            <label>Company code</label>
+            <input
+              type="text"
+              placeholder="acme"
+              value={company}
+              onChange={(e) => setCompany(e.target.value)}
+              required
+            />
+          </div>
+
           <div className="form-group">
             <label>Full Name</label>
             <input
@@ -82,19 +105,12 @@ export default function SignupPage({ navigateToLogin }) {
             <label>Password</label>
             <input
               type="password"
-              placeholder="Create a strong password"
+              placeholder="Min 8 characters, a letter and a number"
+              minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
-          </div>
-
-          <div className="form-group">
-            <label>Register Account As:</label>
-            <select value={role} onChange={(e) => setRole(e.target.value)}>
-              <option value="user">User / Customer</option>
-              <option value="admin">Support Admin</option>
-            </select>
           </div>
 
           <button type="submit" className="btn-primary">

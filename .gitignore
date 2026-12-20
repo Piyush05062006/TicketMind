@@ -31,3 +31,12 @@ env/
 # Temporary files
 temp_*
 *.tmp
+# Build output
+dist/
+
+# AI service: persisted FAISS index (rebuilt from PDFs)
+ai-service/vector_store/
+*.bak
+
+# Personal notes
+docs/
